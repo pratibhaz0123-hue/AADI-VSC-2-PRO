@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AADI VSC 2 PRO</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/progressbar.js"></script>
+<style>
+body{margin:0;font-family:"Segoe UI",sans-serif;background:linear-gradient(135deg,#fbc2eb,#a6c1ee);display:flex;height:100vh;}
+.sidebar{width:220px;background:#ffffff80;backdrop-filter:blur(15px);padding:20px;display:flex;flex-direction:column;}
+.sidebar h2{text-align:center;}
+.sidebar button{margin:8px 0;padding:10px;border:none;border-radius:10px;background:#cfe9ff;cursor:pointer;}
+.sidebar button.active,.sidebar button:hover{background:#ffb6d5;color:white;}
+.main{flex:1;padding:20px;overflow-y:auto;display:none;}
+.main.active{display:block;}
+.card{background:#ffffffaa;padding:15px;border-radius:12px;margin:10px 0;box-shadow:0 4px 10px rgba(0,0,0,0.1);}
+.dashboard{display:flex;gap:10px;flex-wrap:wrap;}
+.stat{flex:1;min-width:120px;background:#ffffffaa;padding:10px;border-radius:10px;text-align:center;}
+textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #cfe9ff;}
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <h2>AADI VSC</h2>
+  <button onclick="show('dashboard',this)" class="active">Dashboard</button>
+  <button onclick="show('todo',this)">Todo</button>
+  <button onclick="show('focus',this)">Focus</button>
+  <button onclick="show('mood',this)">Mood</button>
+  <button onclick="show('notes',this)">Notes</button>
+  <button onclick="show('screen',this)">Screen</button>
+  <button onclick="show('music',this)">Music</button>
+</div>
+
+<div class="main active" id="dashboard">
+  <div class="card"><h2>Welcome Back, User!</h2><p>Let's make today productive!</p></div>
+  <div class="dashboard">
+    <div class="stat"><i class="fa fa-check"></i> Tasks: <span id="taskCount">0</span></div>
+    <div class="stat"><i class="fa fa-clock"></i> Screen: <span id="time">0 sec</span></div>
+    <div class="stat"><i class="fa fa-smile"></i> Mood: <span id="moodStat">None</span></div>
+  </div>
+  <div class="card"><h3>Daily Progress</h3><canvas id="progressChart"></canvas></div>
+  <div class="card"><h3>Water Intake</h3><div id="waterCircle" style="width:120px;height:120px;margin:auto;"></div>
+    <p><span id="waterCount">0</span> / 8 Glasses</p><button onclick="drinkWater()">Drink</button></div>
+  <div class="card"><h3>Quick Notes</h3><textarea id="note" rows="5"></textarea></div>
+</div>
+
+<div class="main" id="todo"><h2>Todo</h2><input id="task" placeholder="Enter task"><button onclick="addTask()">Add</button><ul id="list"></ul></div>
+<div class="main" id="focus"><h2>Focus Timer</h2><input id="focusMin" type="number" value="1"> minutes <button onclick="startFocus()">Start</button><div id="focusCircle" style="width:120px;height:120px;"></div></div>
+<div class="main" id="mood"><h2>Mood Tracker</h2><button onclick="setMood('Happy')">😊</button><button onclick="setMood('Normal')">😐</button><button onclick="setMood('Sad')">😢</button></div>
+<div class="main" id="notes"><h2>Notes</h2><textarea id="note2" rows="8"></textarea></div>
+<div class="main" id="screen"><h2>Screen Time</h2><p id="screenText">0 sec</p></div>
+
+<div class="main" id="music">
+  <h2>Music Player</h2>
+  <input type="file" id="fileInput" accept="audio/mp3,audio/mpeg">
+  <audio id="player" controls loop></audio>
+</div>
+
+<script>
+function show(id,btn){
+  document.querySelectorAll(".main").forEach(x=>x.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  document.querySelectorAll(".sidebar button").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+}
+
+// Todo
+function addTask(){
+  let v=document.getElementById("task").value;
+  if(!v) return;
+  let li=document.createElement("li");
+  li.innerHTML=v+" <button onclick='this.parentElement.remove();updateCount()'>X</button>";
+  document.getElementById("list").appendChild(li);
+  document.getElementById("task").value="";
+  updateCount();
+}
+function updateCount(){document.getElementById("taskCount").innerText=document.getElementById("list").children.length;}
+
+// Screen time
+let sec=0;setInterval(()=>{sec++;document.getElementById("screenText").innerText=sec+" sec";document.getElementById("time").innerText=sec+" sec";},1000);
+
+// Focus timer
+let focusBar;
+function startFocus(){
+  let minutes=document.getElementById("focusMin").value;let t=minutes*60;
+  if(focusBar)focusBar.destroy();
+  focusBar=new ProgressBar.Circle('#focusCircle',{color:'#ffb6d5',strokeWidth:6,trailWidth:2,text:{autoStyleContainer:false}});
+  let start=Date.now();
+  let timer=setInterval(()=>{
+    let elapsed=Math.floor((Date.now()-start)/1000);let remaining=t-elapsed;
+    if(remaining<=0){clearInterval(timer);focusBar.set(1);focusBar.setText("Done!");}
+    else{focusBar.set(elapsed/t);focusBar.setText(Math.floor(remaining/60)+"m "+(remaining%60)+"s");}
+  },1000);
+}
+
+// Mood
+function setMood(m){document.getElementById("moodStat").innerText=m;}
+
+// Notes auto-save
+setInterval(()=>{localStorage.setItem("note",document.getElementById("note").value);localStorage.setItem("note2",document.getElementById("note2").value);},2000);
+window.onload=()=>{
+  document.getElementById("note").value=localStorage.getItem("note")||"";
+  document.getElementById("note2").value=localStorage.getItem("note2")||"";
+  loadChart();initWater();
+};
+
+// Chart
+function loadChart(){
+  new Chart(document.getElementById('progressChart'),{
+    type:'line',
+    data:{labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+    datasets:[{label:'Progress',data:[2,4,3,5,6,4,7],borderColor:'#ffb6d5',fill:false}]}
+  });
+}
+
+// Water intake
+let water=0,waterBar;
+function initWater(){
+  waterBar=new ProgressBar.Circle('#waterCircle',{color:'#00bfff',strokeWidth:6,trailWidth:2,text:{autoStyleContainer:false}});
+  waterBar.set(0);
+}
+function drinkWater(){
+  if(water<8){water++;document.getElementById("waterCount").innerText=water;waterBar.set(water/8);}
+}
+
+// Music upload
+document.getElementById("fileInput").addEventListener("change", function(event) {
+  const file = event.target.files[0];
+  if (file) {
+    const url = URL.createObjectURL(file);
+    const player = document.getElementById("player");
+    player.src = url;
+    player.play();
+  }
+});
+</script>
+</body>
+</html>
